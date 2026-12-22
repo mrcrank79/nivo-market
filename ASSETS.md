@@ -1,0 +1,2 @@
+The sample catalog is for testing. Products 7–42 use the sample product images from https://dummyjson.com/products via https://cdn.dummyjson.com. The remaining products and sky banner use generated illustrations. Brand and model names, offers, sales records, ratings and prices are illustrative. Replace with authorized product photography, product specifications and actual sales data before taking live orders.
+Vazirmatn is bundled under the SIL Open Font License, see public/OFL.txt.
