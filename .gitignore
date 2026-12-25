@@ -43,3 +43,12 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# .NET build outputs
+**/bin/
+**/obj/
+.vs/
+
+# Blazor publishing output
+/public/_framework/
+/app/sales/shell.ts

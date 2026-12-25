@@ -1547,3 +1547,5 @@ td button.soft {
 .adminLink:hover{text-decoration:underline}
 .denied{width:min(94%,480px);margin:auto;text-align:center}
 @media (min-width:810px){.adminLink span{display:inline}}
+.deskEntry{background:#145bfa;color:white;text-decoration:none;display:flex;align-items:center;gap:12px;padding:10px;font-size:14px;white-space:nowrap;border-radius:10px;font-weight:650}
+.deskEntry:hover{background:#0d44c3}

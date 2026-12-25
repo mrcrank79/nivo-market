@@ -135,6 +135,7 @@ const icons = [
 const logLabels = {
   bulk: "قیمت‌گذاری گروهی",
   buy: "خرید",
+  counter: "فروش حضوری",
   profile: "مشخصات",
   product: "ویرایش کالا",
   advance: "پردازش سفارش",
@@ -219,6 +220,7 @@ export default function Shop({ adminPage = false }) {
     [comp, Compare] = useSaved("compare", []),
     [save, Save] = useSaved("later", []),
     [loadingImg, L] = state(false);
+  const purchase = useRef(null);
   const timer = useRef(null),
     prevListing = useRef(null),
     lastRoute = useRef("");
@@ -257,9 +259,10 @@ export default function Shop({ adminPage = false }) {
       window.scrollTo(0, 0);
     } else location.hash = encodeURI(x);
   }
-  async function load() {
+  async function load(since) {
     try {
-      const r = await fetch("/api/store", {cache: "no-store"});
+      const r = await fetch("/api/store" + (Number.isInteger(since) ? "?since="+since : ""), {cache: "no-store"});
+      if (r.status === 204) return;
       if (r.status === 401 || r.status === 403 || r.redirected || !r.headers.get("content-type")?.includes("application/json")) {
         S(null);
         E("نشست شما به پایان رسیده است. دوباره وارد حساب خود شوید.");
@@ -267,7 +270,7 @@ export default function Shop({ adminPage = false }) {
       }
       const a = await r.json();
       if (a.error) throw Error(a.error);
-      S(a);
+      S(prev=>prev && prev.revision>a.revision ? prev : a);
       E("");
     } catch (e) {
       E("بارگذاری فروشگاه انجام نشد. " + e.message);
@@ -288,7 +291,7 @@ export default function Shop({ adminPage = false }) {
         if (a.error.includes("تغییر") || a.error.includes("به‌روز")) load();
         return;
       }
-      S(a);
+      S(prev=>prev && prev.revision>a.revision ? prev : a);
       if (cb) cb(a);
       toastMsg(msg);
     } catch {
@@ -335,6 +338,13 @@ export default function Shop({ adminPage = false }) {
       window.removeEventListener("focus", load);
     };
   }, []);
+  effect(() => {
+    if (adminPage || busy || !s) return;
+    const id = setInterval(() => {
+      if (!document.hidden) load(s.revision);
+    }, 15000);
+    return () => clearInterval(id);
+  }, [adminPage, busy, s?.revision]);
   effect(() => {
     document.body.style.overflow = modal ? "hidden" : "";
     return () => {
@@ -1126,15 +1136,19 @@ export default function Shop({ adminPage = false }) {
               if (!q) return;
               if (!checkout) return to("checkout");
               const addr = address(e.target);
+              const fingerprint = JSON.stringify([cart,code,fast,q.total,addr]);
+              if (purchase.current?.fingerprint !== fingerprint)
+                purchase.current={fingerprint,id:crypto.randomUUID()};
               act(
                 "buy",
-                { cart, code, fast, total: q.total, profile: addr },
+                { cart, code, fast, total: q.total, profile: addr, requestId:purchase.current.id },
                 (a) => {
+                  purchase.current=null;
                   City(addr.city);
                   Cart([]);
                   Code("");
                   Fast(false);
-                  to("receipt/" + a.orders[0].id);
+                  to("receipt/" + (a.receiptId ?? a.orders[0].id));
                 },
                 "سفارش ثبت شد",
               );
@@ -1518,6 +1532,7 @@ export default function Shop({ adminPage = false }) {
         <aside>
           {logo}
           <small>پنل مدیریت · {role}</small>
+          {["مدیر کل","مالی","عملیات"].includes(role) && <a className="deskEntry" href="/sales"><ChartColumn/>فروش و انبار</a>}
           {allowed.map((i) => {
             let Icon = icons[i];
             return (

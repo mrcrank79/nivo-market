@@ -1,0 +1,294 @@
+@using System.Text
+@if(Data is null){
+  <div class="loading">
+    <img width="54" src="/favicon.svg" alt="" />
+    @if(Error.Length>0){<p>@Error</p><button class="primary" @onclick="()=>Sync(true)">تلاش مجدد</button><a href="/admin" target="_top">ورود به پنل مدیریت</a>}
+    else{<b>دریافت اطلاعات فروشگاه</b><progress></progress>}
+  </div>
+}
+else{
+  var events=Events.Where(x=>ValidScope(x.Order)&&(Group<0||x.Row.Cat==Group)).ToList();
+  var current=events.Where(x=>x.At.Date>=Start&&x.At.Date<=End).ToList();
+  int length=(End-Start).Days+1;
+  var before=events.Where(x=>x.At.Date>=Start.AddDays(-length)&&x.At.Date<Start).ToList();
+  var ranks=Ledger.Rank(current);
+  var filtered=Store.Products.Where(p=>(Group<0||p.Cat==Group)&&Match(Query,p.Name+" "+p.Brand+" "+p.Id+" "+string.Join(" ",p.Stock.Keys))).ToList();
+  var bills=Store.Orders.Where(o=>ValidScope(o)&&Tehran(o.Date).Date>=Start&&Tehran(o.Date).Date<=End&&
+      (Kind==""||o.Label==Kind)&&Match(Query,o.Name+" "+o.Id+" "+o.Phone+" "+string.Join(' ',o.Lines.Select(l=>l.Name)))).ToList();
+  bool dashboard=Page==0;
+  bool dated=Page!=2;
+  <div class="layout" @onkeydown="Keypress" tabindex="-1">
+    @if(Menu){<button class="veil" aria-label="بستن فهرست" @onclick="()=>Menu=false"></button>}
+    <aside class="@(Menu?"open":"")">
+      <a class="brand" target="_top" href="/"><img src="/favicon.svg" alt=""/> <strong>نیوو<span>مارکت</span></strong></a>
+      <div class="navLabel">مدیریت فروش</div>
+      @for(int j=0;j<Pages.Length;j++){
+         int i=j;
+         <button @onclick="()=>Navigate(i)" class="nav @(Page==i?"on":"")"><Icon Name="@MenuIcons[i]"/>@Pages[i]
+         @if(i==2&&LowCount>0){<em class="badge">@N(LowCount)</em>}</button>
+      }
+      <div class="navLabel">دسترسی سریع</div>
+      <a class="nav" href="/admin" target="_top"><Icon Name="settings"/>پنل مدیریت</a>
+      <a class="nav" href="/" target="_top"><Icon Name="shop"/>مشاهده فروشگاه</a>
+      <div class="identity"><span class="avatar">ن</span><div><b>@Store.Settings.Name</b><small>@Store.Role</small></div></div>
+    </aside>
+    <main>
+      <header>
+        <button aria-label="منو" class="square mobile" @onclick="()=>Menu=true"><Icon Name="menu"/></button>
+        <div class="pageTitle"><h1>@Pages[Page]</h1><p>@Days[(int)Now.DayOfWeek]، @Stamp(Now)</p></div>
+        <div class="headActions">
+          <small class="sync @(Offline?"off":"")"><i></i>@(Offline?"ارتباط قطع است":Refreshing?"در حال همگام‌سازی":"به‌روز در "+Dig(ReadAt.ToString("HH:mm")))</small>
+          <button class="square" title="دریافت آخرین اطلاعات" aria-label="به‌روزرسانی" disabled="@Refreshing" @onclick="()=>Sync(true)"><Icon Name="refresh"/></button>
+          @if(CanEdit){<button class="primary" @onclick="OpenSale"><Icon Name="plus"/>@(Cart.Any()?"ادامه فروش":"ثبت فروش")</button>}
+        </div>
+      </header>
+      @if(Offline){<p class="warn">نمایش آخرین اطلاعات دریافتی. پیش از ثبت تغییرات دوباره همگام کنید.</p>}
+      @if(dated){
+        <div class="filters">
+           <div class="seg">
+            @for(int j=0;j<Periods.Length;j++){int i=j;<button class="@(Period==i?"active":"")" @onclick="()=>SetPeriod(i)">@Periods[i]</button>}
+           </div>
+           <button class="control @(Period<0?"marked":"")" @onclick="OpenDates"><Icon Name="calendar"/>@(Start==End?Stamp(Start):Simple(Start)+" تا "+Stamp(End))</button>
+           <select aria-label="منبع فروش" @bind="Source" @bind:after="()=>Limit=12">
+              <option value="all">همه با داده نمونه</option><option value="own">بدون داده نمونه</option>
+              <option value="web">فقط آنلاین</option><option value="counter">فقط حضوری</option><option value="demo">فقط نمونه</option>
+           </select>
+        </div>
+      }
+      @if(Page<=1){
+         long Net(List<Entry> v)=>v.Sum(e=>e.Amount);
+         long Units(List<Entry> v)=>v.Sum(e=>(long)e.Count);
+         long Orders(List<Entry> v)=>v.Where(x=>x.Type=="فروش").Select(x=>x.Order.Id).Distinct().Count();
+         long Profit(List<Entry> v)=>v.Sum(x=>x.Amount-x.Count*x.Row.Cost);
+         long Returned(List<Entry> v)=>-v.Where(e=>e.Amount<0).Sum(e=>e.Amount);
+         var metrics=new[]{
+             ("فروش خالص","wallet","blue",Net(current),Net(before),"تومان"),
+             ("تعداد فاکتور","file","purple",Orders(current),Orders(before),"فاکتور"),
+             ("کالای فروخته‌شده","bag","green",Units(current),Units(before),"عدد"),
+             Finance?("سود ناخالص","coin","orange",Profit(current),Profit(before),"تومان"):("مبلغ برگشتی","coin","orange",Returned(current),Returned(before),"تومان")};
+         <div class="kpis">
+         @foreach(var (title,icon,color,value,previous,unit) in metrics){
+             <section class="stat @color">
+               <div><span class="iconbg"><Icon Name="@icon"/></span>@title</div>
+               <h2>@N(value) <small>@unit</small></h2>
+               <div class="delta">
+               @if(previous>0){
+                  var change=(value-previous)*100m/previous;
+                  <b class="@(change<0?"negative":"positive")">@Dig(Math.Abs(change).ToString("0.#",CultureInfo.InvariantCulture))٪ @(change<0?"کاهش":change>0?"رشد":"تغییر")</b>
+                  <small>نسبت به دوره قبل</small>
+               }else{<small>دوره قبل · @N(previous) @unit</small>}
+               </div>
+             </section>
+         }
+         </div>
+         @if(dashboard){
+         <div class="pair">
+           <section class="plot">
+             <div class="panelHead"><h3>روند فروش</h3><span class="legend"><i></i>فروش خالص (تومان)</span></div>
+             <Trend Rows="current" Start="Start" End="End" @key="(Start,End,Source)"/>
+           </section>
+           <section class="topProducts">
+             <div class="panelHead"><h3>پرفروش‌ترین کالاها</h3><button class="link" @onclick="()=>Navigate(1)">همه کالاها</button></div>
+             @foreach(var p in ranks.Where(r=>r.Count>0).Take(5)){
+              <button class="rowProduct" @onclick="()=>{Navigate(1);Query=p.Name;}">
+                 <img src="@p.Image" alt=""/><div><b>@p.Name</b><small>@N(p.Count) عدد</small></div><strong>@Short(p.Net)<small> تومان</small></strong>
+              </button>
+             }
+             @if(!ranks.Any(r=>r.Count>0)){<div class="blank">فروشی ثبت نشده است.</div>}
+           </section>
+         </div>
+         }else{
+           var sales=ranks.Where(x=>Match(Query,x.Name+" "+x.Id)).ToList();
+           <section>
+             <div class="panelHead"><h3>عملکرد محصولات</h3>
+               @SearchField("نام یا شناسه محصول")
+               @CategorySelector()
+               <button class="control" @onclick="()=>ExportSales(sales)"><Icon Name="export"/>خروجی CSV</button></div>
+             <div class="summary"><span>فروش پیش از تخفیف <b>@N(current.Where(x=>x.Count>0).Sum(x=>x.Row.Price*x.Count))</b></span>
+                <span>تخفیف <b>@N(current.Where(x=>x.Count>0).Sum(x=>x.Row.Price*x.Count-x.Amount))</b></span>
+                <span>لغو و بازگشت <b>@N(Returned(current))</b> تومان</span></div>
+             <div class="scroll"><table><thead><tr><th>کالا</th><th>دسته</th><th>تعداد خالص</th><th>فروش خالص (تومان)</th>@if(Finance){<th>سود ناخالص</th>}<th>موجودی امروز</th><th></th></tr></thead>
+               <tbody>@foreach(var p in sales.Take(Limit)){
+                 <tr><td>@Item(p.Image,p.Name)</td><td>@Cats[p.Cat]</td><td>@N(p.Count)</td><td><b>@N(p.Net)</b></td>@if(Finance){<td>@N(p.Profit)</td>}
+                 <td>@N(Store.Products.Find(x=>x.Id==p.Id)?.Count??0)</td>
+                 <td><button class="link" @onclick="()=>OpenDetails(p.Id)">ریز فروش</button></td></tr>
+               }</tbody>
+             </table></div>
+             @More(sales.Count)
+             <p class="footnote">فروش خالص پس از تخفیف، لغو و مرجوعی محاسبه می‌شود. برگشت وجه در تاریخ تأیید آن ثبت می‌شود. هزینه ارسال جداست.</p>
+           </section>
+         }
+      }
+      @if(Page==3||dashboard){
+         <section>
+            <div class="panelHead"><h3>@(dashboard?"آخرین فاکتورها":"فهرست فاکتورها")</h3>
+            @if(dashboard){<button class="link" @onclick="()=>Navigate(3)">همه فاکتورها</button>}
+            else{
+              @SearchField("شماره فاکتور، مشتری یا کالا")
+              <select aria-label="وضعیت فاکتور" @bind="Kind"><option value="">همه وضعیت‌ها</option>@foreach(var k in new[]{"ثبت شده","لغو شده","مرجوع جزئی","مرجوع کامل"}){<option>@k</option>}</select>
+              <button class="control" @onclick="()=>ExportBills(bills)"><Icon Name="export"/>خروجی CSV</button>
+            }</div>
+            <div class="scroll"><table><thead><tr><th>شماره فاکتور</th><th>مشتری</th><th>تاریخ صدور</th><th>کانال فروش</th><th>مبلغ کل (تومان)</th><th>وضعیت</th><th></th></tr></thead><tbody>
+            @foreach(var o in bills.Take(dashboard?5:Limit)){
+              <tr><td><button class="link" @onclick="()=>ShowInvoice(o.Id)">@(Dig("#"+o.Id))</button></td><td>@o.Name</td><td>@Date(o.Date) <small> · @Clock(o.Date)</small></td>
+              <td>@o.Origin</td><td><b>@N(o.Total)</b></td><td><span class="tag @(o.Status==4?"bad":o.Refunded>0?"low":"ok")">@o.Label</span></td>
+              <td><button class="link" @onclick="()=>ShowInvoice(o.Id)">مشاهده فاکتور</button></td></tr>
+            }
+            </tbody></table></div>
+            @if(!dashboard||!bills.Any()){@More(bills.Count)}
+         </section>
+      }
+      @if(Page==2){
+        var stocks=filtered.Where(p=>Kind switch {"low"=>IsLow(p),"out"=>p.Active&&p.Stock.Any(k=>k.Value==0),"active"=>p.Active,"archived"=>!p.Active,_=>true}).ToList();
+        var rows=stocks.SelectMany(p=>p.Stock.Select(k=>(P:p,K:k.Key,V:k.Value))).Where(r=>Kind=="low"?r.V<=7:Kind!="out"||r.V==0).OrderBy(r=>r.V).ToList();
+        <div class="stockCards">
+          <button class="@(Kind==""?"selected":"")" @onclick="()=>FilterStock(string.Empty)">تمام محصولات<b>@N(Store.Products.Count)</b></button>
+          <button class="@(Kind=="active"?"selected":"")" @onclick='()=>FilterStock("active")'>موجودی فعال (عدد)<b>@N(Store.Products.Where(p=>p.Active).Sum(p=>p.Count))</b></button>
+          <button class="@(Kind=="low"?"selected":"")" @onclick='()=>FilterStock("low")'>کالاهای رو به اتمام<b>@N(LowCount)</b></button>
+          <button class="@(Kind=="out"?"selected":"")" @onclick='()=>FilterStock("out")'>تنوع ناموجود<b>@N(Store.Products.Where(p=>p.Active).Sum(p=>p.Stock.Count(k=>k.Value==0)))</b></button>
+        </div>
+        <section>
+          <div class="panelHead"><h3>موجودی به تفکیک تنوع</h3>@SearchField("کالا، مدل یا شناسه") @CategorySelector()
+           <button class="control" @onclick="()=>ExportInventory(rows)"><Icon Name="export"/>خروجی CSV</button></div>
+          <div class="scroll"><table><thead><tr><th>کالا</th><th>شناسه</th><th>رنگ یا مدل</th><th>قیمت فروش</th><th>تعداد</th><th>وضعیت</th><th></th></tr></thead>
+          <tbody>@foreach(var (p,key,v) in rows.Take(Limit)){
+            <tr><td>@Item(p.Image,p.Name)</td><td>@Dig(p.Id.ToString())</td><td>@key</td><td>@N(p.Sell)</td><td><b>@N(v)</b></td>
+              <td><span class="tag @(!p.Active||v==0?"bad":v<=7?"low":"ok")">@(!p.Active?"بایگانی":v==0?"ناموجود":v<=7?"رو به اتمام":"موجود")</span></td>
+              <td>@if(CanEdit){<button class="link" @onclick="()=>Adjust(p,key)">ورود و خروج</button>}</td></tr>
+          }</tbody></table></div>
+          @More(rows.Count)
+        </section>
+      }
+      @if(Page==4){
+        var moves=Movements(current);
+        <section><div class="panelHead"><h3>گردش کالا</h3>@SearchField("کالا، فاکتور یا علت تغییر")
+        <button class="control" @onclick="()=>ExportMoves(moves)"><Icon Name="export"/>خروجی CSV</button></div>
+        <div class="scroll"><table><thead><tr><th>کالا</th><th>تنوع</th><th>تاریخ</th><th>علت</th><th>تغییر تعداد</th><th>فاکتور</th></tr></thead><tbody>
+        @foreach(var m in moves.Take(Limit)){
+        <tr><td>@m.Title</td><td>@m.Key</td><td>@Stamp(m.At) · @Dig(m.At.ToString("HH:mm"))</td><td>@m.Note</td><td class="@(m.Count>0?"positive":"negative")"><b dir="ltr">@(m.Count>0?"+":"")@N(m.Count)</b></td>
+        <td>@if(m.OrderId!=0){<button class="link" @onclick="()=>ShowInvoice(m.OrderId)">@Dig("#"+m.OrderId)</button>}else{<span>دستی</span>}</td></tr>
+        }</tbody></table></div>@More(moves.Count)
+        <p class="footnote">سفارش‌های از پیش ساخته‌شده گردش انبار ندارند. ورود دستی و خروج دستی در نمای همه یا بدون داده نمونه ثبت می‌شوند. فقط کالاهای برگشتی تأییدشده برای بازگشت به انبار نمایش داده می‌شوند.</p></section>
+      }
+    </main>
+  </div>
+  @if(Dialog!=""){
+      <div class="shade" @onclick="CloseDialog" @onkeydown="Keypress" tabindex="-1">
+      <div role="dialog" aria-modal="true" class="modal @Dialog" @onclick:stopPropagation>
+        <div class="modalbar noPrint"><h3>@DialogTitle</h3><button aria-label="بستن" class="square" disabled="@Busy" @onclick="CloseDialog"><Icon Name="x"/></button></div>
+        @if(Dialog=="date"){
+          <label>از تاریخ</label><JalaliDate @bind-Value="From" />
+          <label>تا تاریخ</label><JalaliDate @bind-Value="Until" />
+          <button class="primary fill" @onclick="ApplyDates">اعمال بازه</button>
+        }else if(Dialog=="stock" && Focus is Product p){
+          @Item(p.Image,p.Name)
+          <p>مدل @Variant · موجودی فعلی @N(p.Stock[Variant]) عدد</p>
+          <div class="seg"><button class="@(Direction==1?"active":"")" @onclick="()=>Direction=1">ورود به انبار</button><button class="@(Direction==-1?"active":"")" @onclick="()=>Direction=-1">خروج از انبار</button></div>
+          <label>تعداد<input type="number" min="1" max="100000" @bind="Amount" @bind:event="oninput"/></label>
+          <label>دلیل تغییر<input placeholder="مثلاً دریافت از تأمین‌کننده" maxlength="160" @bind="Reason" @bind:event="oninput"/></label>
+          <p>موجودی پس از تغییر <b>@N(p.Stock[Variant]+(long)Direction*Amount)</b></p>
+          <button class="primary fill" disabled="@(Busy||Offline||Amount<=0||Amount>100000||string.IsNullOrWhiteSpace(Reason)||p.Stock[Variant]+(long)Direction*Amount<0)" @onclick="SaveStock">ثبت تغییر موجودی</button>
+        }else if(Dialog=="details"){
+          @foreach(var e in current.Where(x=>x.Row.Id==DetailsId)){
+             <button class="detailLink" @onclick="()=>ShowInvoice(e.Order.Id)"><b>@Dig("#"+e.Order.Id) · @e.Type</b><small>@Stamp(e.At) · @e.Row.Key</small><span>@N(e.Count) عدد</span><b>@N(e.Amount) تومان</b></button>
+          }
+        }else if(Dialog=="pos"){
+          @SaleForm()
+        }else if(Invoice is Order inv){
+          @Receipt(inv)
+        }
+        @if(Error!=""){<p class="warn" role="alert">@Error</p>}
+      </div>
+      </div>
+  }
+  @if(Notice!=""){<div class="toast" role="status">@Notice</div>}
+}
+@code {
+ int DetailsId;
+ void OpenDetails(int id){ DetailsId=id;Dialog="details"; }
+ string DialogTitle=>Dialog switch{"invoice"=>"جزئیات فاکتور","date"=>"انتخاب بازه شمسی","stock"=>"تغییر موجودی","details"=>"ریز فروش محصول",_=>"ثبت فروش حضوری"};
+ void FilterStock(string f){Kind=f;Limit=12;}
+ Task SaveStock()=>Send("adjust",new(Focus!.Id,Variant,Direction*Amount,Reason.Trim()),StockRevision);
+ Task VoidSale(Order o)=>Send("cancel",new(o.Id));
+ RenderFragment Item(string img,string name)=>@<div class="item"><img loading="lazy" src="@img" alt=""/><span>@name</span></div>;
+ RenderFragment SearchField(string hint)=>@<div class="search"><Icon Name="search"/><input type="search" placeholder="@hint" aria-label="@hint" @bind="Query" @bind:event="oninput" @bind:after="()=>Limit=12"/></div>;
+ RenderFragment CategorySelector()=>@<select aria-label="دسته‌بندی" @bind="Group" @bind:after="()=>Limit=12"><option value="-1">همه دسته‌ها</option>@for(int i=0;i<Cats.Length;i++){<option value="@i">@Cats[i]</option>}</select>;
+ RenderFragment More(int total)=>@<div class="more">
+   @if(total==0){<p>موردی با این فیلترها پیدا نشد.</p>}
+   else{<small>نمایش @N(Math.Min(total,Limit)) از @N(total) ردیف</small>@if(total>Limit){<button class="link" @onclick="()=>Limit+=24">نمایش بیشتر</button>}}
+ </div>;
+ RenderFragment SaleForm()=>@<div class="sale">
+    <div>
+      <div class="search"><Icon Name="search"/><input placeholder="جستجوی کالا، شناسه یا مدل" type="search" @bind="Search" @bind:event="oninput"/></div>
+      <div class="choices">
+        @foreach(var p in Store.Products.Where(x=>x.Active&&Match(Search,x.Name+" "+x.Id+" "+string.Join(" ",x.Stock.Keys)))){
+        @foreach(var k in p.Stock){
+           <button disabled="@(k.Value<=Cart.GetValueOrDefault((p.Id,k.Key)))" @onclick="()=>Add(p,k.Key,1)">
+             <img loading="lazy" src="@p.Image" alt=""/><div><b>@p.Name</b><small>@k.Key · @N(k.Value) عدد در انبار</small></div>
+             <span>@N(p.Sell)<small> تومان</small></span><Icon Name="plus"/>
+           </button>
+        }}
+        @if(!Store.Products.Any(x=>x.Active&&Match(Search,x.Name+" "+x.Id+" "+string.Join(" ",x.Stock.Keys)))){<p>کالایی پیدا نشد.</p>}
+      </div>
+    </div>
+    <div class="cart">
+     <div class="fields"><input aria-label="نام مشتری" placeholder="نام مشتری (اختیاری)" maxlength="80" @bind="Name"/><input aria-label="موبایل" placeholder="موبایل (اختیاری)" inputmode="numeric" maxlength="11" @bind="Phone"/></div>
+     <b>اقلام فاکتور · @N(Cart.Values.Sum()) عدد</b>
+     <div class="basket">
+     @if(!Cart.Any()){<p class="blank">کالا را از فهرست انتخاب کنید.</p>}
+     @foreach(var (p,key,q) in Basket){
+       <div><b>@p.Name</b><small> · @key</small>
+       <div class="qty"><button aria-label="افزایش" @onclick="()=>Add(p,key,1)"><Icon Name="plus"/></button><strong>@N(q)</strong><button aria-label="کاهش" @onclick="()=>Add(p,key,-1)"><Icon Name="@(q==1?"trash":"minus")"/></button>
+       <span>@N(p.Sell*q) تومان</span></div></div>
+     }
+     </div>
+     <div class="sum"><span>مبلغ فاکتور</span><strong>@N(Basket.Sum(x=>x.P.Sell*x.Qty)) تومان</strong></div>
+     <small>فقط پس از دریافت وجه ثبت کنید. موجودی کم می‌شود و پرداخت بانکی انجام نمی‌شود.</small>
+     <button class="primary" disabled="@(Busy||Offline||Cart.Count==0)" @onclick="Checkout">@(Busy?"در حال ثبت…":"ثبت فروش و صدور فاکتور")</button>
+    </div>
+ </div>;
+ RenderFragment Receipt(Order o)=>@<div class="paper">
+   <div class="invoiceHead"><div><h2>@(o.Seller??Store.Settings.Name)</h2><p>فاکتور فروش · @o.Origin</p></div><div><b>شماره @Dig(o.Id.ToString())</b><p>@Stamp(Tehran(o.Date)) · @Clock(o.Date)</p></div></div>
+   @if(o.Demo || o.Channel!="counter"){<p class="notice">@(o.Demo?"فاکتور نمونه":"سفارش آزمایشی سایت") · فاقد اعتبار مالی</p>}
+   <div class="buyer"><div><b>@o.Name</b> @Dig(o.Phone)<p>@o.City @o.Address @Dig(o.Zip)</p></div><b>@o.Label</b></div>
+   <div class="scroll"><table><thead><tr><th>شرح کالا</th><th>تعداد</th><th>قیمت واحد</th><th>تخفیف</th><th>جمع (تومان)</th></tr></thead>
+   <tbody>@foreach(var l in o.Lines){
+     <tr><td>@l.Name <small>· @l.Key</small></td><td>@N(l.Q)</td><td>@N(l.Price)</td><td>@N(l.Price*l.Q-l.Net)</td><td>@N(l.Net)</td></tr>
+   }</tbody></table></div>
+   <div class="totals">
+     <div>جمع کالاها <b>@N(o.Lines.Sum(x=>x.Price*x.Q))</b></div>
+     <div>تخفیف کالا و سبد <b>@N(o.Lines.Sum(x=>x.Price*x.Q-x.Net))</b></div>
+     <div>هزینه ارسال <b>@N(o.Fee)</b></div>
+     <div>مبلغ اولیه فاکتور <b>@N(o.Total)</b></div>
+     @if(o.Refunded>0){<div>برگشت وجه <b>@N(o.Refunded)</b></div>}
+     <div class="total">مبلغ نهایی <b>@N(o.Total-o.Refunded) تومان</b></div>
+   </div>
+   @foreach(var r in o.Returns.Where(r=>r.State==1)){<p>مرجوعی @o.Lines[r.Index].Name، @Date(r.Closed) · @N(r.Amount) تومان</p>}
+   <div class="noPrint invoiceActions">
+     <button class="primary" @onclick="Print"><Icon Name="print"/>چاپ یا ذخیره PDF</button>
+     @if(!o.Demo&&CanEdit&&(o.Status<2||o.Channel=="counter"&&o.Status==3&&!o.Returns.Any())){
+         @if(VoidConfirm){<p>لغو فاکتور و بازگرداندن موجودی تأیید می‌شود؟</p><button class="danger" disabled="@Busy" @onclick="()=>VoidSale(o)">تأیید لغو</button><button @onclick="()=>VoidConfirm=false">انصراف</button>}
+         else{<button class="danger" @onclick="()=>VoidConfirm=true">لغو فاکتور</button>}
+     }
+   </div>
+ </div>;
+ async Task Print()=>await JS.InvokeVoidAsync("window.print");
+ record Move(DateTime At,string Title,string Key,int Count,string Note,int OrderId);
+ List<Move> Movements(List<Entry> current){
+   var moves=new List<Move>();
+   foreach(var e in current.Where(x=>!x.Order.Demo && x.Type!="مرجوعی"))
+     moves.Add(new(e.At,e.Row.Name,e.Row.Key,-e.Count,e.Type+" "+e.Order.Origin,e.Order.Id));
+   foreach(var o in Store.Orders.Where(x=>!x.Demo&&ValidScope(x)))
+     foreach(var r in o.Returns.Where(r=>r.State==1&&r.Restock==true)){
+        var l=o.Lines[r.Index];
+        moves.Add(new(Tehran(r.Closed),l.Name,l.Key,1,"بازگشت به انبار",o.Id));
+     }
+   if(Source=="all"||Source=="own")foreach(var a in Store.Adjustments)
+     moves.Add(new(Tehran(a.Date),Store.Products.Find(x=>x.Id==a.Id)?.Name??N(a.Id),a.Key??"—",a.Qty,a.Reason??"تغییر دستی",0));
+   return moves.Where(m=>m.At.Date>=Start&&m.At.Date<=End&&Match(Query,m.Title+" "+m.Key+" "+m.Note+" "+m.OrderId)).OrderByDescending(m=>m.At).ToList();
+ }
+ Task ExportSales(List<Ranked> rows)=>Export("sales",["شناسه","محصول","تعداد خالص","خالص تومان","سود ناخالص","از","تا"],rows.Select(x=>new object?[]{x.Id,x.Name,x.Count,x.Net,Finance?x.Profit:null,Stamp(Start),Stamp(End)}));
+ Task ExportInventory(List<(Product P,string K,int V)> rows)=>Export("stock",["شناسه","محصول","مدل","تعداد","قیمت فروش"],rows.Select(x=>new object?[]{x.P.Id,x.P.Name,x.K,x.V,x.P.Sell}));
+ Task ExportBills(List<Order> rows)=>Export("invoices",["فاکتور","مشتری","تاریخ","کانال","وضعیت","کل","برگشتی","نهایی"],rows.Select(x=>new object?[]{x.Id,x.Name,Date(x.Date),x.Origin,x.Label,x.Total,x.Refunded,x.Total-x.Refunded}));
+ Task ExportMoves(List<Move> moves)=>Export("movements",["کالا","مدل","تاریخ","تعداد","دلیل","فاکتور"],moves.Select(x=>new object?[]{x.Title,x.Key,Stamp(x.At),x.Count,x.Note,x.OrderId}));
+}

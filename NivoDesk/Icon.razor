@@ -1,0 +1,26 @@
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="@Paths.GetValueOrDefault(Name)"/></svg>
+@code {
+[Parameter]public string Name {get;set;}="";
+static readonly Dictionary<string,string> Paths=new(){
+["home"]="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+["chart"]="M3 3v18h18M8 16v-5m5 5V5m5 11V8",
+["box"]="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5",
+["file"]="M5 22V2l3 2 4-2 4 2 3-2v20l-3-2-4 2-4-2zM9 9h6m-6 5h4",
+["history"]="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2",
+["shop"]="M4 10v11h16V10M2 9l2-6h16l2 6q-2.5 5-5 0-2.5 5-5 0-2.5 5-5 0-2.5 5-5 0M10 21v-6h4v6",
+["plus"]="M5 12h14M12 5v14",["minus"]="M5 12h14",["x"]="M6 6l12 12M6 18L18 6",
+["refresh"]="M20 6v5h-5m5 0a8 8 0 0 0-15-3M4 18v-5h5m-5 0a8 8 0 0 0 15 3",
+["calendar"]="M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h.1m3.9 0h.1m3.9 0h.1M8 17h.1m3.9 0h.1",
+["wallet"]="M21 9V7H5a2 2 0 0 1 0-4h13v4M3 5v14q0 2 2 2h16v-4M22 11h-5a3 3 0 0 0 0 6h5zM17 14h.1",
+["coin"]="M12 2a10 10 0 1 0 .1 0M15 8h-4a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4H9m3-10v2m0 8v2",
+["bag"]="M4 7h16l1 14H3L4 7zM8 9V6a4 4 0 0 1 8 0v3",
+["search"]="M10 3a7 7 0 1 0 .1 0M15 15l6 6",
+["print"]="M6 9V3h12v6M6 17H2V9h20v8h-4M6 14h12v7H6zM18 11h.2",
+["export"]="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6",
+["menu"]="M4 6h16M4 12h16M4 18h16",
+["settings"]="M4 7h9m5 0h2M4 17h2m5 0h9M15 4a3 3 0 1 0 .1 0M9 14a3 3 0 1 0 .1 0",
+["warning"]="M12 3 1.8 21h20.4zM12 9v5m0 3h.1",
+["check"]="m4 12 5 5L20 6",
+["trash"]="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"
+};
+}

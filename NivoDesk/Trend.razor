@@ -1,0 +1,61 @@
+@using System.Text
+@{
+    int days=(End-Start).Days+1;
+    int mode=days==1?0:days<=60?1:2;
+    var labels=new List<string>();
+    if(mode==0) for(int i=0;i<24;i++)labels.Add(Dig($"{i:00}:۰۰"));
+    if(mode==1) for(DateTime d=Start;d<=End;d=d.AddDays(1))labels.Add(Simple(d));
+    if(mode==2) for(DateTime d=First(Start);d<=End;d=MonthShift(d,1))labels.Add(Months[Month(d)-1]+(days>365?" "+Dig(Year(d).ToString()):""));
+    int Index(DateTime d)=>mode==0?d.Hour:mode==1?(d.Date-Start).Days:(Year(d)-Year(Start))*12+Month(d)-Month(Start);
+    var values=new long[labels.Count];
+    foreach(var e in Rows)values[Index(e.At)]+=e.Amount;
+    var peak=Math.Max(1L,values.Max());
+    var low=Math.Min(0L,values.Min());
+    double inc=Step((peak-low)/4.0);
+    double max=Math.Ceiling(peak/inc)*inc;
+    double min=Math.Floor(low/inc)*inc;
+    double X(int i)=>i*760.0/(values.Length-1);
+    double Y(double value)=>(max-value)/(max-min)*220;
+    var line=new StringBuilder("M 0 "+F(Y(values[0])));
+    for(int i=1;i<values.Length;i++){
+      double m=(X(i-1)+X(i))/2;
+      line.Append($" C {F(m)} {F(Y(values[i-1]))} {F(m)} {F(Y(values[i]))} {F(X(i))} {F(Y(values[i]))}");
+    }
+    int focus=Hovered>=0&&Hovered<values.Length?Hovered:Array.IndexOf(values, values.Max());
+    string left=F(100.0*focus/(values.Length-1))+"%";
+    string y=F(100*Y(values[focus])/220)+"%";
+}
+@if(!Rows.Any()){
+<div class="blank">فروشی در این بازه ثبت نشده است.</div>
+}else{
+<div class="graph" dir="ltr">
+    @for(double tick=max;tick>=min;tick-=inc){
+        <div class="rule" style="top:@(F(Y(tick)/2.2))%"><span dir="rtl">@Short((long)tick)</span></div>
+    }
+    <svg viewBox="0 0 760 220" preserveAspectRatio="none">
+        <defs><linearGradient id="waveFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#326af7" stop-opacity=".25"/><stop offset="100%" stop-color="#326af7" stop-opacity=".015"/></linearGradient></defs>
+        <path d="@(line+" L 760 "+F(Y(0))+" L 0 "+F(Y(0))+" Z")" fill="url(#waveFill)"/>
+        <path d="@line.ToString()" fill="none" stroke="#2864f7" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+    </svg>
+    <div class="guide" style="left:@left;top:@y"></div>
+    <div class="bubble @(focus*4>=3*(values.Length-1)?"last":focus*4<=values.Length-1?"first":"")" dir="rtl" style="left:@left;top:@y">@labels[focus] · @N(values[focus]) تومان</div>
+    @for(int j=0;j<labels.Count;j++){
+       int i=j;
+       if(j==0||j==values.Length-1||j%Math.Max(1,(values.Length-1)/5)==0&&j<values.Length-1-(values.Length-1)/10){
+           <small class="xLabel" style="left:@(F(X(j)/7.6))%" dir="rtl">@labels[j]</small>
+       }
+       <button class="point" aria-label="@(labels[i]+" "+N(values[i])+" تومان")" style="left:@(F(X(j)/7.6))%;width:@(F(100.0/(values.Length-1)))%" @onmouseenter="()=>Hovered=i" @onfocus="()=>Hovered=i" @onclick="()=>Hovered=i"></button>
+    }
+</div>
+}
+@code {
+[Parameter] public List<Entry> Rows {get;set;}=[];
+[Parameter] public DateTime Start {get;set;}
+[Parameter] public DateTime End {get;set;}
+int Hovered=-1;
+static string F(double d)=>d.ToString("0.##",CultureInfo.InvariantCulture);
+static double Step(double v){
+    double p=Math.Pow(10,Math.Floor(Math.Log10(v)));
+    return Math.Max(1,p*(v/p<=1?1:v/p<=2?2:v/p<=2.5?2.5:v/p<=5?5:10));
+}
+}
