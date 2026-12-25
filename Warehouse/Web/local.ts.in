@@ -1,0 +1,14 @@
+// Demo data is isolated per browser. No server credentials or shared store.
+const key='nivo-market:pages:v1';
+const read=()=>JSON.parse(localStorage.getItem(key)||'null');
+export const env={DB:{prepare(sql){return {bind(...args){return {
+ first:async()=>read(),
+ run:async()=>{
+   let row=read(),creating=sql.startsWith('INSERT');
+   if(creating?row!==null:row?.revision!==args[2])return {meta:{changes:0}};
+   localStorage.setItem(key,JSON.stringify({revision:creating?0:row.revision+1,content:args[creating?1:0]}));
+   return {meta:{changes:1}};
+ }
+}}}}}};
+export const identity=()=>({uid:'demo',mail:'',isOwner:true});
+export const canonicalEmail=s=>s.trim().toLowerCase();

@@ -1,0 +1,19 @@
+import {connected,remote} from './connect';
+import { GET, POST } from './store-route';
+const network=window.fetch.bind(window);
+window.fetch=async (input,init)=>{
+ const url=new URL(input instanceof Request?input.url:input.toString(),document.baseURI);
+ const base=new URL('/nivo-market/',location.origin);
+ if(url.origin!==base.origin)return network(input,init);
+ if(url.pathname===base.pathname+'api/image'){
+   const file=init.body as Blob;
+   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>400000)return Response.json({error:'تصویر باید کمتر از ۴۰۰ کیلوبایت باشد'},{status:400});
+   const url=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=fail;reader.readAsDataURL(file)});
+   return Response.json({url});
+ }
+ if(url.pathname!==base.pathname+'api/store')return network(input,init);
+ const req=new Request(input,init);
+ if(connected)return remote(req,url);
+ const run=()=>req.method==='POST'?POST(req):GET(req);
+ return navigator.locks? navigator.locks.request('nivo:pages:db',run):run();
+};

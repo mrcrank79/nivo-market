@@ -1,0 +1,8 @@
+bin/
+obj/
+*.sqlite*
+*.key
+Backups/
+Invoices/
+pages-output/
+publish/

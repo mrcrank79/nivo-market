@@ -1,0 +1,5 @@
+import './bridge';
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import Shop from './Shop';
+createRoot(document.getElementById('shop')!).render(<Shop adminPage={location.pathname.includes('/admin/')}/>);
