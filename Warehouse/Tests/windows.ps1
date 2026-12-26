@@ -31,5 +31,17 @@ try {
   if(!$process.WaitForExit(8000)) { Stop-Process -Id $process.Id }
  }
  $env:NIVO_DIR,$env:NIVO_TEST_DIR,$env:NIVO_WEB_ORDERS,$env:NIVO_SMOKE = $old
- if(Test-Path -LiteralPath $scratch){Remove-Item -Recurse -Force -LiteralPath $scratch}
+ # WebView2 can continue flushing its private profile briefly after closing the form.
+ for($tryNumber = 0; $tryNumber -lt 24; $tryNumber++){
+  if(!(Test-Path -LiteralPath $scratch)){break}
+  Start-Sleep -Milliseconds 750
+  try {
+   Remove-Item -Recurse -Force -LiteralPath $scratch -ErrorAction Stop
+   break
+  } catch {
+   if($tryNumber -eq 23){throw}
+  }
+ }
+ if(Test-Path -LiteralPath $scratch){throw 'Temporary test directory still exists'}
+ Write-Output 'PASS Windows teardown and isolated database cleanup' 
 }
