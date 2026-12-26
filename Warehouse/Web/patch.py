@@ -13,3 +13,6 @@ if "./connect" not in s:
  s=s.replace('"nivo-pages:"+key','(connected?"nivo-sql:":"nivo-pages:")+key')
  s=s.replace('نسخه آزمایشی {g.name}', '{connected?"نسخه متصل":"نسخه آزمایشی"} {g.name}')
  p.write_text(s)
+
+s=p.read_text().replace('connected?"/nivo-market/sales/"','connected?"/nivo-market/warehouse/"').replace('}, 15000);','}, connected?5000:15000);')
+p.write_text(s)

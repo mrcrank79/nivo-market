@@ -17,7 +17,7 @@ function request(c,query='',cmd=null){
 }
 export const connected=!!conn;
 const desk=location.pathname.endsWith('/sales/');
-if(conn&&(location.pathname.endsWith('/admin/')||desk&&!conn.key))location.replace(conn.key?root+'sales/':root);
+if(conn&&(location.pathname.endsWith('/admin/')||desk&&!conn.key))location.replace(conn.key?root+'warehouse/':root);
 const bar=document.body.firstElementChild as HTMLElement;
 bar.id='nivo-connection';
 bar.style.cssText+=';display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;padding:6px 12px;line-height:1.75';
@@ -25,49 +25,65 @@ if(connected){
  bar.style.background='#00654f';
  bar.textContent=conn.key?'متصل به انبار SQL • تغییرات در انبار ثبت می‌شود':'سفارش متصل به انبار • پرداخت بانکی غیرفعال است';
  if(conn.key){
- const a=document.createElement('a');a.textContent=desk?'فروشگاه':'پنل انبار';a.href=desk?root:root+'sales/';a.style.cssText='color:white;text-decoration:underline';bar.append(a);
+ const a=document.createElement('a');a.textContent=desk?'فروشگاه':'پنل انبار';a.href=desk?root:root+'warehouse/';a.style.cssText='color:white;text-decoration:underline';bar.append(a);
  }
 }
 const btn=document.createElement('button');btn.textContent=conn?'قطع اتصال':'اتصال به انبار';btn.style.cssText='font:inherit;background:#ffffff20;border:1px solid #ffffff44;color:white;padding:2px 12px;border-radius:6px;cursor:pointer';bar.append(btn);
-btn.onclick=()=>{
- if(conn){sessionStorage.removeItem(entry);location.replace(root);return;}
+if(!connected||desk){
+ const link=document.createElement('a');link.textContent='پنل انبار جدید';link.href=root+'warehouse/';link.style.cssText='color:white;text-decoration:underline';bar.append(link);
+}
+btn.onclick=async()=>{
+ if(conn){
+  sessionStorage.removeItem(entry);
+  if(conn.key?.startsWith('nw2-'))try{await nativeFetch(conn.url+'/v1/disconnect',{method:'POST',headers:headers(conn),credentials:'omit',redirect:'error',signal:AbortSignal.timeout(3000)})}catch{}
+  location.replace(root);return;
+ }
  const dlg=document.createElement('dialog');
  dlg.style.cssText='box-sizing:border-box;max-width:min(94vw,480px);width:100%;margin:auto;border:1px solid #dfe5f2;border-radius:18px;padding:24px;color:#142340;font:14px/2 Vazir,Tahoma;background:white;box-shadow:0 12px 50px #12253f40';
- dlg.innerHTML='<form style="display:grid;gap:12px"><strong style="font-size:20px">اتصال به انبار مشترک</strong><span>برنامه ویندوز را باز نگه دارید. برای اتصال از همان کامپیوتر، آدرس پیش‌فرض را تغییر ندهید.</span><label>آدرس سرویس خودتان<input name="server" dir="ltr" type="url" required value="http://127.0.0.1:5187"></label><label>کلید اپراتور<input name="key" dir="ltr" autocomplete="off" type="password" placeholder="از بخش اتصال و پشتیبان"></label><small>کلید فقط برای مسئول انبار است. آن را به آدرس ناشناس نفرستید. ورود بدون کلید فقط برای خرید از سروری است که سفارش وب را فعال کرده باشد. داده‌های نمایشی منتقل نمی‌شوند.</small><div role="alert" style="color:#b83048"></div><button type="submit" style="background:#165bfd;color:white;padding:10px;border-radius:8px;cursor:pointer">بررسی و اتصال</button><button type="button" style="padding:6px;cursor:pointer">انصراف</button></form>';
+ dlg.innerHTML='<form style="display:grid;gap:12px"><strong style="font-size:20px">اتصال به انبار مشترک</strong><span>برنامه ویندوز را باز نگه دارید. برای اتصال از همان کامپیوتر، آدرس پیش‌فرض را تغییر ندهید.</span><label>آدرس سرویس خودتان<input name="server" dir="ltr" type="url" required value="http://127.0.0.1:5187"></label><label>کد ۸ رقمی یا کلید اپراتور<input name="key" dir="ltr" autocomplete="off" type="password" placeholder="از بخش اتصال و پشتیبان"></label><small>کد را از «اتصال و پشتیبان» در ویندوز بگیرید. این کد فقط برای مسئول انبار است. آن را به آدرس ناشناس نفرستید. ورود بدون کلید فقط برای خرید از سروری است که سفارش وب را فعال کرده باشد. داده‌های نمایشی منتقل نمی‌شوند.</small><div role="alert" style="color:#b83048"></div><button type="submit" style="background:#165bfd;color:white;padding:10px;border-radius:8px;cursor:pointer">بررسی و اتصال</button><button type="button" style="padding:6px;cursor:pointer">انصراف</button></form>';
  dlg.querySelectorAll('input').forEach(el=>el.style.cssText='box-sizing:border-box;width:100%;border:1px solid #ccd5e5;border-radius:8px;height:42px;padding:5px 10px');
  const form=dlg.querySelector('form')!;
  dlg.querySelector('button[type=button]').onclick=()=>dlg.close();
  dlg.onclose=()=>dlg.remove();
  form.onsubmit=async ev=>{
   ev.preventDefault();const button=form.querySelector('button')!;button.disabled=true;
-  const f=new FormData(form);const key=String(f.get('key')).trim();
+  const f=new FormData(form);let key=String(f.get('key')).trim();
   const url=String(f.get('server')).trim().replace(/\/+$/,'');
   try{
    const u=new URL(url);
    if(u.username||u.password||u.search||u.hash||url!=='http://127.0.0.1:5187'&&u.protocol!=='https:')throw Error('آدرس HTTPS معتبر یا آدرس محلی پیش‌فرض را وارد کنید.');
    if(key&&url!=='http://127.0.0.1:5187'&&!confirm('کلید مدیریت برای این سرور ارسال شود؟\n'+u.origin))return;
+   const digits=key.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)%16));
+   if(/^\d{8}$/.test(digits)){
+    const paired=await nativeFetch(url+'/v1/pair',{method:'POST',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json'},body:JSON.stringify({code:digits})});
+    const result=await paired.json();if(!paired.ok||!result.token)throw Error(result.error||'کد معتبر نیست');key=result.token;
+   }
    const candidate={url,key};const res=await request(candidate);const state=await res.json();
    if(!res.ok||!Array.isArray(state.products)||!state.revision||key&&!state.role)throw Error('سرویس یا کلید معتبر نیست.');
    if(!dlg.open)return;
-   sessionStorage.setItem(entry,JSON.stringify(candidate));location.replace(key&&desk?root+'sales/':root);
+   sessionStorage.setItem(entry,JSON.stringify(candidate));location.replace(key&&desk?root+'warehouse/':root);
   }catch(e){dlg.querySelector('[role=alert]').textContent=/[آ-ی]/.test(e.message)?e.message:'اتصال برقرار نشد. برنامه و مجوز دسترسی مرورگر به شبکه محلی را بررسی کنید.';}
   finally{button.disabled=false;}
  };
  document.body.append(dlg);dlg.showModal();
 };
 if(!conn&&qs.get('connect')==='1')btn.click();
+let instance='';
 export async function remote(req,url){
  if(!conn)return Response.json({error:'اتصال قطع است'},{status:403});
  const cmd=req.method==='POST'?await req.json():null;
  if(cmd){
    if(!['counter','cancel','adjust','buy','advance'].includes(cmd.type))return Response.json({error:'این عملیات در نسخه متصل از برنامه ویندوز انجام می‌شود.'},{status:400});
    cmd.d.requestId ||= crypto.randomUUID();
+   if(instance)cmd.d.instance=instance;
  }
  const since=url.searchParams.get('since');
- const response=await request(conn,since?'?since='+encodeURIComponent(since):'',cmd);
+ const response=await request(conn,since?'?since='+encodeURIComponent(since)+(instance?'&instance='+encodeURIComponent(instance):''):'',cmd);
  if(response.status===204)return response;
  if(!response.ok)return response.status===429?Response.json({error:'کمی بعد تلاش کنید'},{status:429}):response;
  const data=await response.json();
+ if(instance&&data.instance!==instance){sessionStorage.removeItem(entry);location.replace(root);throw Error('انبار تغییر کرد')}
+ instance=data.instance||'';
  const name='نیوومارکت';
  return Response.json({...data,settings:{...catalog.settings,name,policy:'برای مرجوعی با مسئول انبار تماس بگیرید.'},profile:catalog.profile,reviews:[],tickets:[],log:[],staff:[],coupons:[],people:[]});
 }

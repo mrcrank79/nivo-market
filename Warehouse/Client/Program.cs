@@ -9,10 +9,18 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 namespace Desktop;
 static class StartApp {
- [STAThread] static void Main(){
+ [STAThread] static void Main(string[] args){
+  if(args.Contains("--server")){WarehouseHost.Main([]);return;}
   ApplicationConfiguration.Initialize();
   Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
   Application.ThreadException+=(s,e)=>MessageBox.Show(e.Exception.Message,"نیوومارکت");
+  if(!args.Contains("--classic")){
+   try{
+    using var window=new Studio();
+    Application.Run(window);
+    if(!window.Fallback)return;
+   }catch(Exception e){MessageBox.Show("اجرای نمای جدید امکان‌پذیر نشد. نمای کلاسیک باز می‌شود.\n"+e.Message);}
+  }
   Application.Run(new Desk());
  }
 }

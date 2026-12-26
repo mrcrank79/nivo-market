@@ -28,3 +28,7 @@ with tempfile.TemporaryDirectory() as work:
         subprocess.run([str(repo/'node_modules/.bin'/('esbuild.cmd' if os.name=='nt' else 'esbuild')),'pages/'+src,'--bundle','--minify','--outfile=out/'+dst],cwd=tmp,check=True,env={**os.environ,'NODE_PATH':str(repo/'node_modules')})
     if output.exists():raise FileExistsError('Move the previous pages-output before rebuilding')
     shutil.copytree(tmp/'out',output)
+
+shutil.copytree(base.parent/'UI',output/'warehouse')
+for name in ['favicon.svg','v.woff2','OFL.txt']:shutil.copy(output/name,output/'warehouse'/name)
+shutil.copy(base.parent/'Server/catalog.json',output/'warehouse/sample.json')
