@@ -26,10 +26,10 @@ const Ledger=(()=>{
   const products=new Map(db.products.map(p=>[p.id,p]));
   const sales=new Map(),events=[],items=[],payments=[];
   for(const o of db.orders){
-   const at=stamp(o.date);
+   
    o.net=o.status===4?0:o.total-o.returns.reduce((a,r)=>a+r.amount,0);
    o.paid=o.paid??(o.channel==='counter'?o.net:0);o.balance=o.net-o.paid;
-   for(const p of o.payments||[{amount:o.paid,at:o.date,method:'حضوری'}])payments.push({...p,order:o.id});
+   for(const p of o.payments||(o.paid?[{amount:o.paid,at:o.date,method:o.channel==='web'?'وب‌سایت':'حضوری'}]:[]))payments.push({...p,order:o.id});
    const push=(l,ms,q,amount,cost,kind)=>{
     events.push({day:stamp(ms),id:l.id,key:l.key,name:l.name,q,amount,profit:amount-cost,kind,order:o.id,channel:o.channel});
    };

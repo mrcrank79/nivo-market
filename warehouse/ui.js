@@ -78,6 +78,7 @@ async function start(){
  else if(desktop){conn={url:local};accept(await call('connect'))}
  else {conn=JSON.parse(sessionStorage.getItem(entry)||'null');if(!conn?.key)return login();accept(await call('read'))}
  go(0);
+ if(desktop)call("ready").catch(()=>{});
  }catch(e){login(msg(e))}
 }
 async function refresh(force=false){
@@ -92,7 +93,7 @@ async function refresh(force=false){
   online=true;render();
   if(force)toast('موجودی و فاکتورها به‌روز هستند');
  }catch(e){
-  if(epoch!==snapshot)return;
+  if(epoch!==snapshot||modal.open)return;
   if(e.status===403&&!desktop){sessionStorage.removeItem(entry);state=null;return login('نشست تمام شده است. کد جدید بگیرید.')}
   if(online){online=false;render()}if(force)fail(e)
  }finally{polling=false}
@@ -144,7 +145,7 @@ function plot(r,first,last){
   let total=0;for(let j=day;j<Math.min(day+k,last+1);j++)total+=r.byDay.get(j)||0;
   dots.push([day,total]);
  }
- if(dots.length===1)dots.unshift([first-1,0]);
+ if(dots.length===1)return '<div class="summaryday">'+line('تاریخ فروش',date(first))+line('تعداد فاکتور صادرشده',n(r.count))+line('تعداد خالص کالا',n(r.qty))+line('فروش خالص',money(r.net))+'</div>';
  const amounts=dots.map(x=>x[1]),hi=Math.max(0,...amounts),lo=Math.min(0,...amounts);
  const base=10**Math.floor(Math.log10(Math.max(hi-lo,1))),step=Math.max(1,Math.ceil((hi-lo)/base*2.5)*base/10);
  const top=Math.max(step,Math.ceil(hi/step)*step),low=Math.floor(lo/step)*step;
@@ -262,7 +263,7 @@ function settings(){
 function printBill(o){
  const hasReturn=o.status===3&&o.lines.some(l=>l.q>l.returned);
  const actions=btn('print','چاپ یا PDF','Printer')+(o.balance>0?btn('settle:'+o.id,'ثبت دریافت','HandCoins','primary'):'')+(o.status<3?btn('advance:'+o.id,['آماده‌سازی','ارسال سفارش','ثبت تحویل'][o.status],'Truck','soft'):'')+(!o.returns.length&&(o.status<2||o.channel==='counter'&&o.status===3)?btn('cancel:'+o.id,'لغو فاکتور','CircleX','danger'):'');
- const payments=o.payments||[{amount:o.paid,at:o.date,method:'حضوری'}];
+ const payments=o.payments||(o.paid?[{amount:o.paid,at:o.date,method:o.channel==='web'?'وب‌سایت':'حضوری'}]:[]);
  box('فاکتور شماره '+fa(o.id),`<div class="between"><h2>نیوومارکت · ${channelName(o)}</h2>${badge(o)}</div>
  ${line('تاریخ',time(o.date))}${line('خریدار',esc(o.name)+' '+esc(fa(o.phone)))}${o.address?line('نشانی',esc(o.city+' '+o.address+' '+o.zip)):''}${o.tracking?line('رهگیری',esc(o.tracking)):''}
  ${table(['کالا','تعداد','واحد','مجموع',''],o.lines.map((l,i)=>`<tr><td>${esc(l.name)}<small>${esc(l.key)} ${l.returned?' · مرجوعی '+n(l.returned):''}</small></td><td>${n(l.q)}</td><td>${n(l.unit)}</td><td>${n(l.q*l.unit-(l.discount||0))}</td><td>${hasReturn&&l.q>l.returned?btn('return:'+o.id+':'+i,'مرجوع','Undo2','link'):''}</td></tr>`))}
@@ -356,7 +357,14 @@ async function action(key){
   case 'clear':if(confirm('سبد فروش پاک شود؟')){cart.clear();render()}return;
   case 'checkout':return checkout();
   case 'bill':case 'return':case 'settle':case 'cancel':case 'advance':return invoiceAction(a,i,+z);
-  case 'print':return desktop?call(a):window.print();
+  case 'print':{
+   let copy=$('#paper');if(copy)copy.remove();
+   copy=document.createElement('div');copy.id='paper';
+   copy.innerHTML=modal.querySelector('form').innerHTML;
+   copy.querySelectorAll('button,details,.billactions,#err').forEach(el=>el.remove());
+   document.body.append(copy);
+   return desktop?call(a):window.print();
+  }
   case 'csv':return exportCSV();
   case 'backup':{const r=await call(a);return box('پشتیبان ذخیره شد',`<p>مسیر فایل روی میزبان سرویس</p><bdi>Backups/${esc(r.name)}</bdi>`)}
   case 'pair':{
@@ -391,6 +399,7 @@ document.addEventListener('keydown',e=>{
   if(section===1)adjust(x);
  }
 });
+modal.addEventListener('close',()=>$('#paper')?.remove());
 modal.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 document.addEventListener('submit',e=>{
  e.preventDefault();
